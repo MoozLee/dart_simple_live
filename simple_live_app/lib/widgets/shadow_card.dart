@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/app_style.dart';
 
@@ -6,10 +6,12 @@ class ShadowCard extends StatelessWidget {
   final Widget child;
   final double radius;
   final Function()? onTap;
+  final Function()? onLongPress;
   const ShadowCard({
     required this.child,
     this.radius = 8.0,
     this.onTap,
+    this.onLongPress,
     super.key,
   });
 
@@ -32,6 +34,7 @@ class ShadowCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         child: InkWell(
           borderRadius: BorderRadius.circular(radius),
+          onLongPress: onLongPress,
           onTap: onTap,
           child: Container(
             decoration: BoxDecoration(

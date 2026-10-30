@@ -1,15 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/sites.dart';
 import 'package:simple_live_app/app/utils.dart';
+import 'package:simple_live_app/app/utils/extensions/duration_2_str_utils.dart';
 import 'package:simple_live_app/app/utils/url_parse.dart';
 import 'package:simple_live_app/models/db/follow_user.dart' show FollowUser;
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
 import 'package:simple_live_app/models/db/history.dart';
-import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 
 class FollowInfoController extends BasePageController<FollowUser> {
@@ -41,8 +42,7 @@ class FollowInfoController extends BasePageController<FollowUser> {
   }
 
   void _initTagOptions() {
-    final List<FollowUserTag> options =
-        FollowService.instance.getTagOptionsWithAll();
+    final List<FollowUserTag> options = FollowService.instance.getTagOptionsWithAll();
     tagOptions.assignAll(options);
 
     // 设置选中项
@@ -79,11 +79,25 @@ class FollowInfoController extends BasePageController<FollowUser> {
     followUser.refresh();
   }
 
-  void updateRemark(String newRemark) {
+  Future<void> updateRemark(String newRemark) async {
     final current = followUser.value;
     if (current == null) return;
     current.remark = newRemark;
-    FollowService.instance.addFollow(current);
+    await FollowService.instance.addFollow(current);
+    followUser.refresh();
+  }
+
+  Future<void> updateWatchDurationSec(int watchDurationSec) async {
+    final current = followUser.value;
+    if (current == null) return;
+    current.watchDurationSec = watchDurationSec;
+    // sync  history
+    History? followHistory = HistoryService.instance.getHistory(current.id);
+    if(followHistory != null){
+      followHistory.watchDuration = Duration(seconds: watchDurationSec).toHMSString();
+      HistoryService.instance.addOrUpdateHistory(followHistory);
+    }
+    await FollowService.instance.addFollow(current);
     followUser.refresh();
   }
 
@@ -112,8 +126,7 @@ class FollowInfoController extends BasePageController<FollowUser> {
     if (current == null) return;
 
     // 防呆
-    bool contain =
-        FollowService.instance.getFollowExist("${newSite.id}_$newRoomId");
+    bool contain = FollowService.instance.getFollowExist("${newSite.id}_$newRoomId");
     if (contain == true) {
       SmartDialog.showToast('目标主播已关注，无需迁移');
       return;
@@ -125,8 +138,7 @@ class FollowInfoController extends BasePageController<FollowUser> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-              '从：${Sites.allSites[current.siteId]?.name}  房间号：${current.roomId}'),
+          Text('从：${Sites.allSites[current.siteId]?.name}  房间号：${current.roomId}'),
           const SizedBox(height: 8),
           Text('到：${newSite.name}  房间号：$newRoomId'),
         ],
@@ -162,57 +174,42 @@ class FollowInfoController extends BasePageController<FollowUser> {
     final current = followUser.value;
     if (current == null) return;
     // 获取目标直播间详细信息 用于更新主播名和头像
-    LiveRoomDetail detail =
-        await targetSite.liveSite.getRoomDetail(roomId: targetRoomId);
+    LiveRoomDetail detail = await targetSite.liveSite.getRoomDetail(roomId: targetRoomId);
     // 复制并更新关键信息
     final FollowUser newFollow = FollowUser(
-      id: '${targetSite.id}_$targetRoomId',
-      roomId: targetRoomId,
-      siteId: targetSite.id,
-      userName: detail.userName,
-      face: detail.userAvatar,
-      addTime: current.addTime,
-      watchDuration: current.watchDuration,
-      tag: current.tag,
-    );
-    newFollow.liveStatus.value = current.liveStatus.value;
-    // 更新标签归属
-    if (current.tag != '全部') {
-      FollowUserTag? tagObj;
-      for (final t in FollowService.instance.followTagList) {
-        if (t.tag == current.tag) {
-          tagObj = t;
-          break;
-        }
-      }
-      if (tagObj != null) {
-        // 自刷新和迁移逻辑一致：删旧增新
-        tagObj.userId.remove(current.id);
-        tagObj.userId.add(newFollow.id);
-        await FollowService.instance.updateFollowUserTag(tagObj);
-      }
-    }
-
-    // 替换关注
-    await FollowService.instance.removeFollowUser(current.id);
-    FollowService.instance.addFollow(newFollow);
-
-    // 更新关注同时 更新历史记录数据
-    History? oldHistroy = DBService.instance.getHistory(current.id);
-    // null不迁移
-    if (oldHistroy != null) {
-      final History newHistory = History(
         id: '${targetSite.id}_$targetRoomId',
         roomId: targetRoomId,
         siteId: targetSite.id,
         userName: detail.userName,
         face: detail.userAvatar,
-        watchDuration: oldHistroy.watchDuration,
-        updateTime: oldHistroy.updateTime,
-      );
-      await DBService.instance.delHistory(oldHistroy.id);
-      DBService.instance.addOrUpdateHistory(newHistory);
+        addTime: current.addTime,
+        watchDuration: current.watchDuration,
+        watchDurationSec: current.watchDurationSec,
+        tag: current.tag,
+        remark: current.remark,
+        romanName: current.romanName)
+      ..liveStatus.value = current.liveStatus.value;
+
+    // 替换关注
+    await FollowService.instance.removeFollowUser(current.id);
+    await FollowService.instance.addFollow(newFollow);
+
+    // 更新关注同时 更新历史记录数据
+    History? oldHistory = HistoryService.instance.getHistory(current.id);
+    // null直接生成
+    if (oldHistory != null) {
+      await HistoryService.instance.delHistory(oldHistory.id);
     }
+    final History newHistory = History(
+      id: '${targetSite.id}_$targetRoomId',
+      roomId: targetRoomId,
+      siteId: targetSite.id,
+      userName: detail.userName,
+      face: detail.userAvatar,
+      watchDuration: newFollow.watchDuration,
+      updateTime: DateTime.now(),
+    );
+    await HistoryService.instance.addOrUpdateHistory(newHistory);
 
     // 刷新本地数据并更新UI
     await FollowService.instance.loadData(updateStatus: false);

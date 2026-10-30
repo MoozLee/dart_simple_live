@@ -1,126 +1,144 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:simple_live_app/app/constant.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/utils/setting_gen_util.dart';
+import 'package:simple_live_app/models/db/follow_snapshot.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 
+part 'app_settings_controller.g.dart';
+
 class AppSettingsController extends GetxController {
-  static AppSettingsController get instance =>
-      Get.find<AppSettingsController>();
+  static AppSettingsController get instance => Get.find<AppSettingsController>();
+
+  /// app-data-safe
+  @SettingItem(defaultValue: false, key: 'kAppSafeEnable')
+  var appSafeEnable = false.obs;
+
+  @SettingItem(defaultValue: 'AoZora', key: 'kAppAuthorName')
+  var appAuthorName = 'AoZora';
+
+  var appStoreKey = false.obs;
 
   /// 缩放模式
+  @SettingItem(defaultValue: 0, key: LocalStorageService.kPlayerScaleMode)
   var scaleMode = 0.obs;
 
+  @SettingItem(defaultValue: 16 / 9, key: LocalStorageService.kPlayerAspectByUser)
+  var aspectByUser = (16 / 9).obs;
+
+  @SettingItem(defaultValue: 16, key: LocalStorageService.kPlayerAspectWidth)
+  var aspectWidth = 16.obs;
+
+  @SettingItem(defaultValue: 9, key: LocalStorageService.kPlayerAspectHeight)
+  var aspectHeight = 9.obs;
+
+  @SettingItem(defaultValue: 0, key: LocalStorageService.kThemeMode)
   var themeMode = 0.obs;
 
   var firstRun = false;
 
   var dbVer = 0;
 
+  var dbPath = "";
+
   @override
-  void onInit() {
-    themeMode.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kThemeMode, 0);
-    firstRun = LocalStorageService.instance
-        .getValue(LocalStorageService.kFirstRun, true);
-    danmuSize.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuSize, 16.0);
-    danmuOpacity.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuOpacity, 1.0);
-    danmuArea.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuArea, 0.8);
-    danmuSpeed.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuSpeed, 10.0);
-    danmuEnable.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuEnable, true);
-    danmakuMaskEnable.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmakuMaskEnable, false);
-    danmuStrokeWidth.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuStrokeWidth, 2.0);
-    danmuTopMargin.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuTopMargin, 0.0);
-    danmuBottomMargin.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuBottomMargin, 0.0);
+  Future<void> onInit() async {
+    getThemeMode();
+    firstRun = LocalStorageService.instance.getValue(LocalStorageService.kFirstRun, true);
+    getAppSafeEnable();
+    getAppAuthorName();
+    getDanmuSize();
+    getDanmuOpacity();
+    getDanmuArea();
+    getDanmuSpeed();
+    getDanmuEnable();
+    getDanmakuMaskEnable();
+    getDanmuEmoticonEnable();
+    getDanmuStrokeWidth();
+    getDanmuTopMargin();
+    getDanmuBottomMargin();
     danmuFontWeight.value = LocalStorageService.instance.getValue(
-        LocalStorageService.kDanmuFontWeight, FontWeight.normal.index);
+        LocalStorageService.kDanmuFontWeight,
+        // ignore: deprecated_member_use
+        FontWeight.normal.index);
+    // limit of canvas_danmaku interface, there is bug if change index to value
+    // and now, value was set 0..8, the value needs ..=FontWeight[index] after
+    // migration, so marked it, next migration depends on canvas_danmaku upgrade
+    getDanmakuFontClamped();
+    getDanmakuFontClampUpSens();
+    getDanmakuFontClampDownSens();
 
-    hardwareDecode.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kHardwareDecode, true);
-    chatTextSize.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kChatTextSize, 14.0);
+    getHardwareDecode();
+    getChatTextSize();
 
-    chatTextGap.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kChatTextGap, 4.0);
+    getChatTextGap();
 
-    chatBubbleStyle.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kChatBubbleStyle,
-      false,
-    );
+    getChatBubbleStyle();
 
-    qualityLevel.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kQualityLevel, 2);
-    qualityLevelCellular.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kQualityLevelCellular, 1);
+    getQualityLevel();
+    getQualityLevelCellular();
 
-    autoExitEnable.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kAutoExitEnable, false);
+    getAutoExitEnable();
 
-    autoExitDuration.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kAutoExitDuration, 60);
+    getAutoExitDuration();
 
-    roomAutoExitDuration.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kRoomAutoExitDuration, 60);
+    getRoomAutoExitDuration();
 
-    playerCompatMode.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPlayerCompatMode, false);
+    getPlayerCompatMode();
 
-    playerAutoPause.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPlayerAutoPause, false);
+    getPlayerAutoPause();
 
-    playerForceHttps.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPlayerForceHttps, false);
+    getPlayerForceHttps();
 
-    douyinHlsFirst.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDouyinHlsFirst, false);
+    getDouyinHlsFirst();
 
-    autoFullScreen.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kAutoFullScreen, false);
+    getAutoFullScreen();
+
+    getVerticalDragLock();
+
+    getAutoShowFullSCEnable();
 
     // ignore: invalid_use_of_protected_member
     shieldList.value = LocalStorageService.instance.shieldBox.values.toSet();
 
-    scaleMode.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kPlayerScaleMode,
-      0,
-    );
+    getScaleMode();
 
-    playerVolume.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kPlayerVolume,
-      100.0,
-    );
-    pipHideDanmu.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPIPHideDanmu, true);
+    getAspectByUser();
 
+    getAspectWidth();
 
+    getAspectHeight();
 
-    bilibiliLoginTip.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kBilibiliLoginTip, true);
+    getPlayerVolume();
+    getPipHideDanmu();
 
-    playerBufferSize.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kPlayerBufferSize, 32);
+    getWindowMaxAuto();
+    getWindowMaxState();
 
-    logEnable.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kLogEnable, false);
+    getWindowPipX();
+    getWindowPipY();
+    getWindowPipWidth();
+    getWindowPipHeight();
+
+    getBilibiliLoginTip();
+
+    getPlayerBufferSize();
+
+    getLogEnable();
     if (logEnable.value) {
       Log.initWriter();
     }
 
-    customPlayerOutput.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kCustomPlayerOutput, false);
+    getFirebaseEnable();
+
+    getCustomPlayerOutput();
 
     videoOutputDriver.value = LocalStorageService.instance.getValue(
       LocalStorageService.kVideoOutputDriver,
@@ -147,47 +165,58 @@ class AppSettingsController extends GetxController {
       Platform.isAndroid ? "mediacodec" : "auto",
     );
 
-    videoDoubleBuffering.value = LocalStorageService.instance.getValue(
-      LocalStorageService.kVideoDoubleBuffering,
-      Platform.isLinux ? true : false,
-    );
+    getVideoDoubleBuffering();
 
-    autoUpdateFollowEnable.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kAutoUpdateFollowEnable, true);
+    getEnableRtxVsr();
 
-    autoUpdateFollowDuration.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kUpdateFollowDuration, 10);
+    getAutoUpdateFollowEnable();
 
-    updateFollowThreadCount.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kUpdateFollowThreadCount, 4);
+    getAutoUpdateFollowDuration();
+
+    getUpdateFollowThreadCount();
+
+    getFollowSnapshotEnable();
+
+    getDormancyThreshold();
 
     // danmaku-去重参数
-    danmuFrequencyControl.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuFrequencyControl, false);
+    getDanmuFrequencyControl();
 
-    danmuMaxFrequency.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuMaxFrequency, 3);
+    getDanmuMaxFrequency();
 
-    danmuTextNormalization.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuTextNormalization, true);
+    getDanmuTextNormalization();
 
-    danmuWindowMs.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kDanmuWindowMs, 15);
-    dbVer = LocalStorageService.instance
-        .getValue(LocalStorageService.kHiveDbVer, 10708);
+    getDanmuWindowMs();
+    dbVer = LocalStorageService.instance.getValue(LocalStorageService.kHiveDbVer, 10708);
 
-    followSortMethod.value = SortMethodStore.fromStore(
-        LocalStorageService.instance.getValue(
-            LocalStorageService.kFollowSortMethod,
-            SortMethod.watchDuration.storeValue));
+    followSortMethod.value = SortMethodStore.fromStore(LocalStorageService.instance
+        .getValue(LocalStorageService.kFollowSortMethod, SortMethod.watchDuration.storeValue));
 
-    followStyleNotGrid.value = LocalStorageService.instance
-        .getValue(LocalStorageService.kFollowStyleNotGrid, true);
+    getFollowStyleNotGrid();
+
+    getHideOfflineFollow();
+
+    getHideRemoveFollowButton();
+
+    followSnapshot = LocalStorageService.instance.getNullValue(LocalStorageService.kFollowSnapshot, null);
 
     initSiteSort();
     initHomeSort();
+    await initDataPath();
 
     super.onInit();
+  }
+
+  Future<void> initDataPath() async {
+    dbPath = (await getApplicationSupportDirectory()).path;
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      // linux 应该有问题，但我不熟悉，先这么写
+      var pathPortable = p.join(p.dirname(Platform.resolvedExecutable), 'data_hive_ce');
+      bool dirPortableExist = await Directory(pathPortable).exists();
+      if (dirPortableExist) {
+        dbPath = pathPortable;
+      }
+    }
   }
 
   void initSiteSort() {
@@ -234,170 +263,97 @@ class AppSettingsController extends GetxController {
     LocalStorageService.instance.setValue(LocalStorageService.kFirstRun, false);
   }
 
-
-
-
-
+  @SettingItem(defaultValue: true, key: LocalStorageService.kHardwareDecode)
   var hardwareDecode = true.obs;
 
-  void setHardwareDecode(bool e) {
-    hardwareDecode.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kHardwareDecode, e);
-  }
-
+  @SettingItem(defaultValue: 14.0, key: LocalStorageService.kChatTextSize)
   var chatTextSize = 14.0.obs;
 
-  void setChatTextSize(double e) {
-    chatTextSize.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kChatTextSize, e);
-  }
-
+  @SettingItem(defaultValue: 4.0, key: LocalStorageService.kChatTextGap)
   var chatTextGap = 4.0.obs;
 
-  void setChatTextGap(double e) {
-    chatTextGap.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kChatTextGap, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kChatBubbleStyle)
   var chatBubbleStyle = false.obs;
 
-  void setChatBubbleStyle(bool e) {
-    chatBubbleStyle.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kChatBubbleStyle, e);
-  }
-
+  @SettingItem(defaultValue: 16.0, key: LocalStorageService.kDanmuSize)
   var danmuSize = 16.0.obs;
 
-  void setDanmuSize(double e) {
-    danmuSize.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kDanmuSize, e);
-  }
-
+  @SettingItem(defaultValue: 10.0, key: LocalStorageService.kDanmuSpeed)
   var danmuSpeed = 10.0.obs;
 
-  void setDanmuSpeed(double e) {
-    danmuSpeed.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kDanmuSpeed, e);
-  }
-
+  @SettingItem(defaultValue: 0.8, key: LocalStorageService.kDanmuArea)
   var danmuArea = 0.8.obs;
 
-  void setDanmuArea(double e) {
-    danmuArea.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kDanmuArea, e);
-  }
-
+  @SettingItem(defaultValue: 1.0, key: LocalStorageService.kDanmuOpacity)
   var danmuOpacity = 1.0.obs;
 
-  void setDanmuOpacity(double e) {
-    danmuOpacity.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kDanmuOpacity, e);
-  }
-
+  @SettingItem(defaultValue: true, key: LocalStorageService.kDanmuEnable)
   var danmuEnable = true.obs;
 
-  void setDanmuEnable(bool e) {
-    danmuEnable.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kDanmuEnable, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kDanmakuMaskEnable)
   var danmakuMaskEnable = false.obs;
 
-  void setDanmakuMaskEnable(bool e) {
-    danmakuMaskEnable.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmakuMaskEnable, e);
-  }
+  /// 弹幕表情包：把 B 站下发的表情渲染成图片。
+  /// 关闭后仍然是原来的占位符文本，只是不再下载与合成图片。
+  @SettingItem(defaultValue: true, key: LocalStorageService.kDanmuEmoticonEnable)
+  var danmuEmoticonEnable = true.obs;
 
+  @SettingItem(defaultValue: 2.0, key: LocalStorageService.kDanmuStrokeWidth)
   var danmuStrokeWidth = 2.0.obs;
 
-  void setDanmuStrokeWidth(double e) {
-    danmuStrokeWidth.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuStrokeWidth, e);
-  }
-
+  // ignore: deprecated_member_use
   var danmuFontWeight = FontWeight.normal.index.obs;
 
   void setDanmuFontWeight(int e) {
     danmuFontWeight.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuFontWeight, e);
+    LocalStorageService.instance.setValue(LocalStorageService.kDanmuFontWeight, e);
   }
 
+  @SettingItem(defaultValue: false, key: LocalStorageService.kDanmakuFontClamped)
+  var danmakuFontClamped = false.obs;
+
+  var danmakuFontResize = 16.0;
+
+  @SettingItem(defaultValue: 9.0, key: LocalStorageService.kDanmakuFontClampUpSens)
+  var danmakuFontClampUpSens = 9.0.obs;
+
+  @SettingItem(defaultValue: 5.0, key: LocalStorageService.kDanmakuFontClampDownSens)
+  var danmakuFontClampDownSens = 5.0.obs;
+
+  @SettingItem(defaultValue: 2, key: LocalStorageService.kQualityLevel)
   var qualityLevel = 1.obs;
 
-  void setQualityLevel(int level) {
-    qualityLevel.value = level;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kQualityLevel, level);
-  }
-
+  @SettingItem(defaultValue: 1, key: LocalStorageService.kQualityLevelCellular)
   var qualityLevelCellular = 1.obs;
 
-  void setQualityLevelCellular(int level) {
-    qualityLevelCellular.value = level;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kQualityLevelCellular, level);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kAutoExitEnable)
   var autoExitEnable = false.obs;
 
-  void setAutoExitEnable(bool e) {
-    autoExitEnable.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAutoExitEnable, e);
-  }
-
+  @SettingItem(defaultValue: 60, key: LocalStorageService.kAutoExitDuration)
   var autoExitDuration = 60.obs;
 
-  void setAutoExitDuration(int e) {
-    autoExitDuration.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAutoExitDuration, e);
-  }
-
+  @SettingItem(defaultValue: 60, key: LocalStorageService.kRoomAutoExitDuration)
   var roomAutoExitDuration = 60.obs;
 
-  void setRoomAutoExitDuration(int e) {
-    roomAutoExitDuration.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kRoomAutoExitDuration, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kPlayerCompatMode)
   var playerCompatMode = false.obs;
 
-  void setPlayerCompatMode(bool e) {
-    playerCompatMode.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerCompatMode, e);
-  }
-
+  @SettingItem(defaultValue: 32, key: LocalStorageService.kPlayerBufferSize)
   var playerBufferSize = 32.obs;
 
-  void setPlayerBufferSize(int e) {
-    playerBufferSize.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerBufferSize, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kPlayerAutoPause)
   var playerAutoPause = false.obs;
 
-  void setPlayerAutoPause(bool e) {
-    playerAutoPause.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerAutoPause, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kAutoFullScreen)
   var autoFullScreen = false.obs;
 
-  void setAutoFullScreen(bool e) {
-    autoFullScreen.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAutoFullScreen, e);
-  }
+  // 滑动调节亮度/音量上下滑动手势控制
+  @SettingItem(defaultValue: false, key: LocalStorageService.kVerticalDragLock)
+  var verticalDragLock = false.obs;
+  
+  // 控制全屏模式是否弹出SC
+  @SettingItem(defaultValue: false, key: 'kAutoShowFullSCEnable')
+  var autoShowFullSCEnable = false.obs;
 
   RxSet<String> shieldList = <String>{}.obs;
 
@@ -414,14 +370,6 @@ class AppSettingsController extends GetxController {
   Future clearShieldList() async {
     shieldList.clear();
     await LocalStorageService.instance.shieldBox.clear();
-  }
-
-  void setScaleMode(int value) {
-    scaleMode.value = value;
-    LocalStorageService.instance.setValue(
-      LocalStorageService.kPlayerScaleMode,
-      value,
-    );
   }
 
   RxList<String> siteSort = RxList<String>();
@@ -444,179 +392,135 @@ class AppSettingsController extends GetxController {
     );
   }
 
+  @SettingItem(defaultValue: 100.0, key: LocalStorageService.kPlayerVolume)
   Rx<double> playerVolume = 100.0.obs;
 
-  void setPlayerVolume(double value) {
-    playerVolume.value = value;
-    LocalStorageService.instance.setValue(
-      LocalStorageService.kPlayerVolume,
-      value,
-    );
-  }
-
+  @SettingItem(defaultValue: true, key: LocalStorageService.kPIPHideDanmu)
   var pipHideDanmu = true.obs;
 
-  void setPIPHideDanmu(bool e) {
-    pipHideDanmu.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kPIPHideDanmu, e);
-  }
+  /// window Setting
+  // 开屏自动最大化
+  @SettingItem(defaultValue: false, key: LocalStorageService.kWindowMaxAuto)
+  var windowMaxAuto = false.obs;
 
+  @SettingItem(defaultValue: false, key: LocalStorageService.kWindowMaxState)
+  var windowMaxState = false.obs;
+
+  /// window小窗size
+  @SettingItem(defaultValue: 0.0, key: LocalStorageService.kWindowPipX)
+  var windowPipX = 0.0.obs;
+
+  @SettingItem(defaultValue: 0.0, key: LocalStorageService.kWindowPipY)
+  var windowPipY = 0.0.obs;
+
+  @SettingItem(defaultValue: 400.0, key: LocalStorageService.kWindowPipWidth)
+  var windowPipWidth = 320.0.obs;
+
+  @SettingItem(defaultValue: 225.0, key: LocalStorageService.kWindowPipHeight)
+  var windowPipHeight = 180.0.obs;
+
+  @SettingItem(defaultValue: 0.0, key: LocalStorageService.kDanmuTopMargin)
   var danmuTopMargin = 0.0.obs;
 
-  void setDanmuTopMargin(double e) {
-    danmuTopMargin.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuTopMargin, e);
-  }
-
+  @SettingItem(defaultValue: 0.0, key: LocalStorageService.kDanmuBottomMargin)
   var danmuBottomMargin = 0.0.obs;
 
-  void setDanmuBottomMargin(double e) {
-    danmuBottomMargin.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuBottomMargin, e);
-  }
-
   /// 弹幕去重参数设置
+  @SettingItem(defaultValue: true, key: LocalStorageService.kDanmuTextNormalization)
   var danmuTextNormalization = true.obs;
 
-  void setDanmuTextNormalization(bool e) {
-    danmuTextNormalization.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuTextNormalization, e);
-  }
-
+  @SettingItem(defaultValue: 3, key: LocalStorageService.kDanmuMaxFrequency)
   var danmuMaxFrequency = 3.obs;
 
-  void setDanmuMaxFrequency(int e) {
-    danmuMaxFrequency.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuMaxFrequency, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kDanmuFrequencyControl)
   var danmuFrequencyControl = true.obs;
 
-  void setDanmuFrequencyControl(bool e) {
-    danmuFrequencyControl.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuFrequencyControl, e);
-  }
-
+  @SettingItem(defaultValue: 15, key: LocalStorageService.kDanmuWindowMs)
   var danmuWindowMs = 15.obs;
 
-  void setDanmuWindowMs(int e) {
-    danmuWindowMs.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDanmuWindowMs, e);
-  }
-
+  @SettingItem(defaultValue: true, key: LocalStorageService.kBilibiliLoginTip)
   var bilibiliLoginTip = true.obs;
 
-  void setBiliBiliLoginTip(bool e) {
-    bilibiliLoginTip.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kBilibiliLoginTip, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kLogEnable)
   var logEnable = false.obs;
 
-  void setLogEnable(bool e) {
-    logEnable.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kLogEnable, e);
-  }
+  @SettingItem(defaultValue: true, key: LocalStorageService.kFirebaseEnable)
+  var firebaseEnable = true.obs;
 
+  @SettingItem(defaultValue: false, key: LocalStorageService.kCustomPlayerOutput)
   var customPlayerOutput = false.obs;
-
-  void setCustomPlayerOutput(bool e) {
-    customPlayerOutput.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kCustomPlayerOutput, e);
-  }
 
   var videoOutputDriver = "".obs;
 
   void setVideoOutputDriver(String e) {
     videoOutputDriver.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kVideoOutputDriver, e);
+    LocalStorageService.instance.setValue(LocalStorageService.kVideoOutputDriver, e);
   }
 
   var audioOutputDriver = "".obs;
 
   void setAudioOutputDriver(String e) {
     audioOutputDriver.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAudioOutputDriver, e);
+    LocalStorageService.instance.setValue(LocalStorageService.kAudioOutputDriver, e);
   }
 
   var videoHardwareDecoder = "".obs;
 
   void setVideoHardwareDecoder(String e) {
     videoHardwareDecoder.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kVideoHardwareDecoder, e);
+    LocalStorageService.instance.setValue(LocalStorageService.kVideoHardwareDecoder, e);
   }
 
+  @SettingItem(defaultValue: false, key: LocalStorageService.kVideoDoubleBuffering)
   var videoDoubleBuffering = false.obs;
 
-  void setVideoDoubleBuffering(bool e) {
-    videoDoubleBuffering.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kVideoDoubleBuffering, e);
-  }
+  @SettingItem(defaultValue: false, key: LocalStorageService.kEnableRtxVsr)
+  var enableRtxVsr = false.obs;
 
+  @SettingItem(defaultValue: true, key: LocalStorageService.kAutoUpdateFollowEnable)
   var autoUpdateFollowEnable = false.obs;
 
-  void setAutoUpdateFollowEnable(bool e) {
-    autoUpdateFollowEnable.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kAutoUpdateFollowEnable, e);
-  }
-
+  @SettingItem(defaultValue: 10, key: LocalStorageService.kUpdateFollowDuration)
   var autoUpdateFollowDuration = 10.obs;
 
-  void setAutoUpdateFollowDuration(int e) {
-    autoUpdateFollowDuration.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kUpdateFollowDuration, e);
-  }
-
+  @SettingItem(defaultValue: 4, key: LocalStorageService.kUpdateFollowThreadCount)
   var updateFollowThreadCount = 4.obs;
 
-  void setUpdateFollowThreadCount(int e) {
-    updateFollowThreadCount.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kUpdateFollowThreadCount, e);
-  }
+  @SettingItem(defaultValue: false, key: LocalStorageService.kFollowSnapshotEnable)
+  var followSnapshotEnable = false.obs;
 
+  @SettingItem(defaultValue: 0, key: LocalStorageService.kDormancyThreshold)
+  var dormancyThreshold = 0.obs;
+
+  @SettingItem(defaultValue: false, key: LocalStorageService.kPlayerForceHttps)
   var playerForceHttps = false.obs;
 
-  void setPlayerForceHttps(bool e) {
-    playerForceHttps.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kPlayerForceHttps, e);
-  }
-
+  @SettingItem(defaultValue: false, key: LocalStorageService.kDouyinHlsFirst)
   var douyinHlsFirst = false.obs;
-
-  void setDouyinHlsFirst(bool e) {
-    douyinHlsFirst.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kDouyinHlsFirst, e);
-  }
 
   var followSortMethod = SortMethod.watchDuration.obs;
 
   void setFollowSortMethod(SortMethod e) {
     followSortMethod.value = e;
-    LocalStorageService.instance
-        .setValue(LocalStorageService.kFollowSortMethod, e.storeValue);
+    LocalStorageService.instance.setValue(LocalStorageService.kFollowSortMethod, e.storeValue);
   }
+
   // 关注样式是否卡片化
+  @SettingItem(defaultValue: true, key: LocalStorageService.kFollowStyleNotGrid)
   var followStyleNotGrid = true.obs;
 
-  void setFollowStyleNotGrid(bool e){
-    followStyleNotGrid.value = e;
-    LocalStorageService.instance.setValue(LocalStorageService.kFollowStyleNotGrid, e);
+  // 隐藏不在线的关注
+  @SettingItem(defaultValue: false, key: LocalStorageService.kHideOfflineFollow)
+  var hideOfflineFollow = false.obs;
+
+  // 隐藏隐藏快速取关按钮
+  @SettingItem(defaultValue: true, key: LocalStorageService.kHideRemoveFollow)
+  var hideRemoveFollowButton = true.obs;
+
+  /// 保存关注列表快照
+  FollowSnapshot? followSnapshot;
+
+  Future setFollowSnapshot(FollowSnapshot followSnapshot) {
+    return LocalStorageService.instance.setValue(LocalStorageService.kFollowSnapshot, followSnapshot);
   }
 }

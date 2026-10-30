@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/sites.dart';
@@ -11,7 +11,9 @@ import 'package:simple_live_core/simple_live_core.dart';
 class LiveRoomCard extends StatelessWidget {
   final Site site;
   final LiveRoomItem item;
-  const LiveRoomCard(this.site, this.item, {super.key});
+  final Function()? onLongPress;
+  final Function()? onFollowRemove;
+  const LiveRoomCard(this.site, this.item, {super.key, this.onLongPress, this.onFollowRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -19,6 +21,7 @@ class LiveRoomCard extends StatelessWidget {
       onTap: () {
         AppNavigator.toLiveRoomDetail(site: site, roomId: item.roomId);
       },
+      onLongPress: onLongPress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -58,8 +61,8 @@ class LiveRoomCard extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      const Icon(
-                        Remix.fire_fill,
+                      Icon(
+                        site.iconData,
                         color: Colors.white,
                         size: 14,
                       ),
@@ -77,21 +80,50 @@ class LiveRoomCard extends StatelessWidget {
               ),
             ],
           ),
+          // like ListTitle, but listTile is oversized
           Padding(
-            padding: AppStyle.edgeInsetsA8.copyWith(bottom: 4),
-            child: Text(
-              item.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            padding: AppStyle.edgeInsetsH8.copyWith(
+              top: 8,
+              bottom: 8,
             ),
-          ),
-          Padding(
-            padding: AppStyle.edgeInsetsH8.copyWith(bottom: 8),
-            child: Text(
-              item.userName,
-              maxLines: 1,
-              style: const TextStyle(
-                  height: 1.4, fontSize: 12, color: Colors.grey),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.userName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          height: 1.4,
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (onFollowRemove != null) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    onPressed: onFollowRemove,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    icon: const Icon(Remix.dislike_line),
+                  )
+                ]
+              ],
             ),
           )
         ],

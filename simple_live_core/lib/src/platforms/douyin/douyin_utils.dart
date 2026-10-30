@@ -10,8 +10,7 @@ import 'douyin_request_params.dart';
 class DouyinUtils {
 // 根据传入长度产生随机字符串
   static String getMSToken({int randomLength = 184}) {
-    var baseStr =
-        'ABCDEFGHIGKLMNOPQRSTUVWXYZabcdefghigklmnopqrstuvwxyz0123456789=';
+    var baseStr = 'ABCDEFGHIGKLMNOPQRSTUVWXYZabcdefghigklmnopqrstuvwxyz0123456789=';
     var sb = StringBuffer();
     for (var i = 0; i < randomLength; i++) {
       var index = Random().nextInt(baseStr.length);
@@ -42,6 +41,7 @@ class DouyinUtils {
     return newUrl.toString();
   }
 
+  // no useful
   Future<Map<String, String>> getTtwidWebid({required String reqUrl}) async {
     // 先请求以获取 ttwid 等 Cookie，再解析页面的 RENDER_DATA 获取 user_unique_id
     final headers = <String, String>{

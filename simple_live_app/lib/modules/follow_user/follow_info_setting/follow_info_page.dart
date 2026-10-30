@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/sites.dart';
+import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/modules/follow_user/follow_info_setting/follow_info_controller.dart';
+import 'package:simple_live_app/widgets/settings/settings_action.dart';
 import 'package:simple_live_app/widgets/settings/settings_menu.dart';
 
 class FollowInfoPage extends GetView<FollowInfoController> {
@@ -48,8 +50,7 @@ class FollowInfoPage extends GetView<FollowInfoController> {
                 children: [
                   CircleAvatar(
                     radius: 28,
-                    backgroundImage:
-                        NetworkImage(controller.followUser.value!.face),
+                    backgroundImage: NetworkImage(controller.followUser.value!.face),
                   ),
                   AppStyle.hGap12,
                   Expanded(
@@ -57,8 +58,7 @@ class FollowInfoPage extends GetView<FollowInfoController> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          controller.followUser.value!.remark?.isNotEmpty ==
-                                  true
+                          controller.followUser.value!.remark?.isNotEmpty == true
                               ? '${controller.followUser.value!.userName} (${controller.followUser.value!.remark!})'
                               : controller.followUser.value!.userName,
                           style: const TextStyle(
@@ -78,11 +78,7 @@ class FollowInfoPage extends GetView<FollowInfoController> {
                                 '${site.name}  房间号：${controller.followUser.value!.roomId}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.color
-                                      ?.withValues(alpha: .7),
+                                  color: Theme.of(context).textTheme.bodySmall?.color?.withValues(alpha: .7),
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -124,70 +120,49 @@ class FollowInfoPage extends GetView<FollowInfoController> {
           AppStyle.divider,
           Padding(
             padding: AppStyle.edgeInsetsA12,
-            child: Obx(() {
-              return ListTile(
-                title:
-                    Text('备注设置', style: Theme.of(context).textTheme.bodyLarge),
-                visualDensity: VisualDensity.compact,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppStyle.radius8,
-                ),
-                contentPadding: AppStyle.edgeInsetsL16.copyWith(right: 8),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      controller.followUser.value?.remark?.isNotEmpty == true
-                          ? controller.followUser.value!.remark!
-                          : '无',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium!
-                          .copyWith(color: Colors.grey),
-                    ),
-                    AppStyle.hGap4,
-                    const Icon(
-                      Icons.chevron_right,
-                      color: Colors.grey,
-                    ),
-                  ],
-                ),
-                onTap: () {
-                  final textController = TextEditingController(
-                      text: controller.followUser.value?.remark);
-                  Get.dialog(
-                    AlertDialog(
-                      title: const Text("修改备注"),
-                      content: TextField(
-                        controller: textController,
-                        decoration: const InputDecoration(
-                            border: OutlineInputBorder(), hintText: "请输入备注名"),
-                        autofocus: true,
-                        onSubmitted: (value) {
-                          controller.updateRemark(value.trim());
-                          Get.back();
-                        },
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Get.back(),
-                          child: const Text("取消"),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            controller.updateRemark(textController.text.trim());
-                            Get.back();
-                          },
-                          child: const Text("确定"),
-                        ),
-                      ],
-                    ),
+            child: Obx(
+              () => SettingsAction(
+                title: '修改备注',
+                value: controller.followUser.value?.remark ?? '',
+                onTap: () async {
+                  var res = await Utils.showEditTextDialog(
+                    controller.followUser.value?.remark ?? '',
+                    title: '修改备注',
                   );
+                  if (res != null && res.isNotEmpty) {
+                    controller.updateRemark(res);
+                  }
                 },
-              );
-            }),
+              ),
+            ),
           ),
           AppStyle.divider,
+          Padding(
+            padding: AppStyle.edgeInsetsA12,
+            child: Obx(
+                  () => SettingsAction(
+                title: '修改观看时长',
+                value: '${controller.followUser.value?.watchDurationSec} 秒',
+                onTap: () async {
+                  bool isPositiveInteger(String text) {
+                    return RegExp(r'^\d+$').hasMatch(text);
+                  }
+                  var res = await Utils.showEditTextDialog(
+                    '${controller.followUser.value?.watchDurationSec}',
+                    title: '修改观看时长',
+                    hintText: '请输入正整数',
+                    validate: isPositiveInteger
+                  );
+                  if (res != null && res.isNotEmpty) {
+                    // validate check
+                    controller.updateWatchDurationSec(int.tryParse(res)!);
+                  }
+                },
+              ),
+            ),
+          ),
+          AppStyle.divider,
+
           // 平台迁移：输入链接解析
           Padding(
             padding: AppStyle.edgeInsetsA12,

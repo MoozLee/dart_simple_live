@@ -1,5 +1,6 @@
-﻿import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:fractional_indexing_dart/fractional_indexing_dart.dart';
 import 'package:get/get.dart' hide Condition;
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/constant.dart';
@@ -8,12 +9,12 @@ import 'package:simple_live_app/app/controller/base_controller.dart';
 import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
-import 'package:simple_live_app/app/utils/duration_2_str_utils.dart';
+import 'package:simple_live_app/app/utils/extensions/duration_2_str_utils.dart';
 import 'package:simple_live_app/app/utils/dynamic_filter.dart';
 import 'package:simple_live_app/models/db/follow_user.dart';
 import 'package:simple_live_app/models/db/follow_user_tag.dart';
-import 'package:simple_live_app/services/db_service.dart';
 import 'package:simple_live_app/services/follow_service.dart';
+import 'package:simple_live_app/services/history_service.dart';
 
 class FollowAppSettingsController extends BaseController {
   final appC = Get.find<AppSettingsController>();
@@ -31,9 +32,22 @@ class FollowAppSettingsController extends BaseController {
     super.onInit();
   }
 
+  // 修改用户自定义关注设置
+  void setFollowSetting(bool hideOfflineFollow) {
+    appC.setHideOfflineFollow(hideOfflineFollow);
+    EventBus.instance.emit(Constant.kUpdateFollow, 0);
+  }
+
+  // 修改隐藏快速取关按钮
+  void setRemoveFollowButton(bool hideFollowCardRemoveButton) {
+    appC.setHideRemoveFollowButton(hideFollowCardRemoveButton);
+  }
+
   // 标签管理
   void updateTagList() {
     userTagList.assignAll(FollowService.instance.followTagList);
+    // 修改tag 通知 follo_user_controller 数据更新
+    EventBus.instance.emit(Constant.kUpdateFollow, 0);
   }
 
   Future removeTag(FollowUserTag tag) async {
@@ -69,74 +83,78 @@ class FollowAppSettingsController extends BaseController {
   void updateTagOrder(int oldIndex, int newIndex) {
     if (newIndex > oldIndex) newIndex -= 1; // 处理索引调整
     final item = userTagList.removeAt(oldIndex);
-    userTagList.insert(newIndex, item);
-    FollowService.instance.updateFollowTagOrder(userTagList);
+    String newTagKey = FractionalIndexing.generateKeyBetween(newIndex > 0 ? userTagList[newIndex - 1].id : null,
+        newIndex < userTagList.length ? userTagList[newIndex].id : null);
+    final newTag = FollowUserTag(id: newTagKey, tag: item.tag, userId: item.userId);
+    FollowService.instance.updateFollowTagOrder(item, newTag);
+    updateTagList();
+  }
+
+  Future<void> followDataCheck() async {
+    await FollowService.instance.followUserAllDataCheck();
+    SmartDialog.showToast("数据校准完成");
   }
 
   // 标签管理弹窗
   void showTagsManager() {
     Utils.showBottomSheet(
       title: '标签管理',
-      child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppStyle.divider,
-            ListTile(
-              title: const Text("添加标签"),
-              leading: const Icon(Icons.add),
-              onTap: () {
-                editTagDialog("添加标签");
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AppStyle.divider,
+        ListTile(
+          title: const Text("添加标签"),
+          leading: const Icon(Icons.add),
+          onTap: () {
+            editTagDialog("添加标签");
+          },
+        ),
+        AppStyle.divider,
+        // 列表内容
+        Expanded(
+          child: Obx(
+            () => ReorderableListView.builder(
+              buildDefaultDragHandles: false,
+              itemCount: userTagList.length,
+              itemBuilder: (context, index) {
+                // 偏移
+                FollowUserTag item = userTagList[index];
+                return ListTile(
+                  key: ValueKey(item.id),
+                  title: GestureDetector(
+                    child: Text(item.tag),
+                    onLongPress: () {
+                      {
+                        editTagDialog("修改标签", followUserTag: item);
+                      }
+                    },
+                  ),
+                  leading: IconButton(
+                    icon: const Icon(Icons.delete),
+                    onPressed: () {
+                      removeTag(item);
+                    },
+                  ),
+                  trailing: ReorderableDelayedDragStartListener(
+                    index: index,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12.0),
+                      child: Icon(Icons.drag_handle),
+                    ),
+                  ),
+                );
+              },
+              onReorderItem: (int oldIndex, int newIndex) {
+                updateTagOrder(oldIndex, newIndex);
               },
             ),
-            AppStyle.divider,
-            // 列表内容
-            Expanded(
-              child: Obx(
-                () => ReorderableListView.builder(
-                  buildDefaultDragHandles: false,
-                  itemCount: userTagList.length,
-                  itemBuilder: (context, index) {
-                    // 偏移
-                    FollowUserTag item = userTagList[index];
-                    return ListTile(
-                      key: ValueKey(item.id),
-                      title: GestureDetector(
-                        child: Text(item.tag),
-                        onLongPress: () {
-                          {
-                            editTagDialog("修改标签", followUserTag: item);
-                          }
-                        },
-                      ),
-                      leading: IconButton(
-                        icon: const Icon(Icons.delete),
-                        onPressed: () {
-                          removeTag(item);
-                        },
-                      ),
-                      trailing: ReorderableDelayedDragStartListener(
-                        index: index,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12.0),
-                          child: Icon(Icons.drag_handle),
-                        ),
-                      ),
-                    );
-                  },
-                  onReorder: (int oldIndex, int newIndex) {
-                    updateTagOrder(oldIndex, newIndex);
-                  },
-                ),
-              ),
-            ),
-          ]),
+          ),
+        ),
+      ]),
     );
   }
 
   void editTagDialog(String title, {FollowUserTag? followUserTag}) {
-    final TextEditingController tagEditController =
-        TextEditingController(text: followUserTag?.tag);
+    final TextEditingController tagEditController = TextEditingController(text: followUserTag?.tag);
     bool upMode = title == "添加标签" ? true : false;
     Get.dialog(
       AlertDialog(
@@ -173,9 +191,7 @@ class FollowAppSettingsController extends BaseController {
                   ),
                 ),
                 onSubmitted: (tag) {
-                  upMode
-                      ? addTag(tagEditController.text)
-                      : updateTagName(followUserTag!, tagEditController.text);
+                  upMode ? addTag(tagEditController.text) : updateTagName(followUserTag!, tagEditController.text);
                   Get.back();
                 },
               ),
@@ -235,13 +251,11 @@ class FollowAppSettingsController extends BaseController {
 
   List<FollowUser> buildAutoCleanPool() {
     var followList = FollowService.instance.followList;
-    var histories = DBService.instance.getHistories();
+    var histories = HistoryService.instance.getHistories();
     if (histories.isEmpty || followList.isEmpty) return [];
     // 筛选出历史记录里已关注的
-    final followedIds =
-        followList.map((follow) => follow.id).toSet(); // set性能略优
-    final followedHistories =
-        histories.where((history) => followedIds.contains(history.id)).toList();
+    final followedIds = followList.map((follow) => follow.id).toSet(); // set性能略优
+    final followedHistories = histories.where((history) => followedIds.contains(history.id)).toList();
     if (followedHistories.isEmpty) return [];
 
     List<Condition> conditions = [
@@ -259,12 +273,10 @@ class FollowAppSettingsController extends BaseController {
       ),
     ];
     // 根据动态条件筛选出需要清理的 关注id
-    final df =
-        dynamicFilter(followedHistories, conditions, takeLast: takeLast.value);
+    final df = dynamicFilter(followedHistories, conditions, takeLast: takeLast.value);
     final uidsToClean = df.map((history) => history.id).toSet();
 
-    final autoCleanPool =
-        followList.where((follow) => uidsToClean.contains(follow.id)).toList();
+    final autoCleanPool = followList.where((follow) => uidsToClean.contains(follow.id)).toList();
     return autoCleanPool;
   }
 }

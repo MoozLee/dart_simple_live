@@ -5,7 +5,9 @@ on:
   push:
     branches:
       - 'dev'
-
+    paths:
+      - 'simple_live_app/**'
+      - 'simple_live_core/**'
 # If previous workflow is still running, we push again, we will cancel the previous workflow
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
@@ -20,7 +22,7 @@ jobs:
 
     steps:
       # 签出代码
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: dev
 
@@ -33,6 +35,8 @@ jobs:
           encodedString: ${{ secrets.KEYSTORE_BASE64 }}
       - name: Create key.properties
         run: |
+          echo "${{ secrets.FIREBASE_JSON }}" | base64 --decode > simple_live_app/android/app/google-services.json
+          echo "${{ secrets.FIREBASE_OPTIONS_DART }}" | base64 --decode > simple_live_app/lib/firebase_options.dart
           echo "storeFile=${{ steps.android_keystore.outputs.filePath }}" > simple_live_app/android/key.properties
           echo "storePassword=${{ secrets.STORE_PASSWORD }}" >> simple_live_app/android/key.properties
           echo "keyPassword=${{ secrets.KEY_PASSWORD }}" >> simple_live_app/android/key.properties
@@ -50,7 +54,7 @@ jobs:
 
       # 设置 Flutter
       - name: Flutter action
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@v2.16.0
         with:
           channel: stable
           flutter-version-file: simple_live_app/pubspec.yaml
@@ -70,7 +74,7 @@ jobs:
 
       # 上传 Artifacts
       - name: Upload APK to Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android
           path: |
@@ -81,20 +85,19 @@ jobs:
 
   # 打包iOS、Mac
   build-mac-ios:
-    # https://github.com/actions/runner-images/issues/12541
-    runs-on: macos-15
+    runs-on: macos-latest
 
     permissions:
       contents: write
 
     steps:
       # 签出代码
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: dev
 
       # 设置 JAVA 环境
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: 'zulu'
           java-version: "21"
@@ -102,7 +105,7 @@ jobs:
 
       # 设置 Flutter
       - name: Flutter action
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@v2.16.0
         with:
           flutter-version-file: simple_live_app/pubspec.yaml
           cache: true 
@@ -147,7 +150,7 @@ jobs:
 
       # 上传 IPA 至 Artifacts
       - name: Upload IPA to Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios
           path: |
@@ -161,7 +164,7 @@ jobs:
       
       # 上传 MAC 至 Artifacts
       - name: Upload MacOS to Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mac
           path: |
@@ -184,7 +187,7 @@ jobs:
       contents: write
     steps:
       # 签出代码
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: dev
       # 设置 Flutter 环境
@@ -211,7 +214,8 @@ jobs:
               libxkbcommon-dev libxrandr-dev libxss-dev libxv-dev libxvidcore-dev \
               linux-libc-dev nasm ninja-build pkg-config python3 python3-docutils wayland-protocols \
               x11proto-core-dev zlib1g-dev libfdk-aac-dev libtheora-dev libwebp-dev \
-              unixodbc-dev libpq-dev libxxhash-dev libaom-dev libbs2b-dev libcaca-dev libcdio-paranoia-dev
+              unixodbc-dev libpq-dev libxxhash-dev libaom-dev libbs2b-dev libcaca-dev libcdio-paranoia-dev \
+              libsecret-1-0 libsecret-1-dev
       # 打开 Linux Desktop 支持
       - name: Enable Flutter Desktop
         run: flutter config --enable-linux-desktop
@@ -237,7 +241,7 @@ jobs:
           mv simple_live_app-*-linux.zip Slive-${{ matrix.arch }}-linux.zip
       # 上传 Linux 包至 Artifacts
       - name: Upload Linux APP to Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-${{ matrix.arch }}
           path: |
@@ -254,7 +258,7 @@ jobs:
       contents: write
     steps:
       # 签出代码
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: dev
       # 设置 Flutter 环境
@@ -262,6 +266,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: simple_live_app/pubspec.yaml
+          channel: stable
           cache: true
       - name: Enable Flutter Desktop
         run: flutter config --enable-windows-desktop
@@ -297,7 +302,7 @@ jobs:
         shell: pwsh
       # 上传 Windows 至 Artifacts
       - name: Upload Windows APP to Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
@@ -321,7 +326,7 @@ jobs:
       contents: write
     steps:
       # 签出代码
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: dev
       # 安装依赖
@@ -347,7 +352,7 @@ jobs:
 
       # 上传 Flatpak 包至 Artifacts
       - name: Upload linux flatpak to artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-flatpak-${{ matrix.arch }}
           path: Slive-*.flatpak

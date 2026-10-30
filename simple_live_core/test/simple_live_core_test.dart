@@ -1,7 +1,5 @@
-import 'dart:convert';
 
 import 'package:simple_live_core/simple_live_core.dart';
-import 'package:simple_live_core/src/platforms/twitch/twitch_site.dart';
 import 'package:test/test.dart';
 
 void testSite(LiveSite site) async {
@@ -28,7 +26,7 @@ void testSite(LiveSite site) async {
     if (site is TwitchSite) {
       return;
     }
-    categores = await site.getCategores();
+    categores = await site.getCategories();
     expect(categores, isNotEmpty);
     for (var item in categores) {
       expect(item.name, isNotEmpty);
@@ -93,7 +91,7 @@ void testSite(LiveSite site) async {
 
   LiveRoomDetail? roomDetail;
   test('getRoomDetail', () async {
-    roomDetail = await site.getRoomDetail(roomId: "222523");
+    roomDetail = await site.getRoomDetail(roomId: "danking");
     expect(roomDetail, isNotNull);
     expect(roomDetail?.roomId, isNotEmpty);
     // expect(roomDetail?.danmakuData, isNotNull);
@@ -102,7 +100,7 @@ void testSite(LiveSite site) async {
 
   List<LivePlayQuality> playQualities = [];
   test('getPlayQuality', () async {
-    playQualities = await site.getPlayQualites(detail: roomDetail!);
+    playQualities = await site.getPlayQualities(detail: roomDetail!);
     expect(playQualities, isNotEmpty);
     for (var item in playQualities) {
       expect(item.quality, isNotEmpty);
@@ -155,6 +153,43 @@ void main() {
   CoreLog.requestLogType = RequestLogType.short;
 
   group('huya tests', () {
-    testSite(HuyaSite());
+    var site = HuyaSite();
+    testSite(site);
+
+    test('getDanmaku - huya', () async {
+      var roomDetail = await site.getRoomDetail(roomId: "1995");
+      expect(roomDetail, isNotNull);
+      expect(roomDetail.danmakuData, isA<HuyaDanmakuArgs>());
+
+      var danmakuArgs = roomDetail.danmakuData as HuyaDanmakuArgs;
+      print('danmakuArgs: $danmakuArgs');
+
+      var danmaku = site.getDanmaku();
+      expect(danmaku, isNotNull);
+
+      var closed = false;
+      var ready = false;
+      danmaku.onReady = () {
+        print('ready');
+        ready = true;
+      };
+      danmaku.onClose = (msg) {
+        print('onClose $msg');
+        closed = true;
+      };
+      var msgCount = 0;
+      danmaku.onMessage = (LiveMessage msg) {
+        print('onMessage ${msg.type} ${msg.message}');
+        msgCount++;
+      };
+      await danmaku.start(danmakuArgs);
+      await Future.delayed(const Duration(seconds: 30));
+      expect(ready, isTrue);
+      expect(closed, isFalse);
+      expect(msgCount, greaterThan(0));
+      await danmaku.stop();
+    }, timeout: const Timeout(Duration(seconds: 40)));
   });
 }
+
+//

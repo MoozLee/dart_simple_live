@@ -4,43 +4,37 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:simple_live_core/simple_live_core.dart';
 import 'package:simple_live_core/src/common/http_client.dart';
-import 'package:simple_live_core/src/model/tars/get_cdn_token_ex_req.dart';
-import 'package:simple_live_core/src/model/tars/get_cdn_token_ex_resp.dart';
-import 'package:simple_live_core/src/model/tars/types.dart';
-import 'package:simple_live_core/src/platforms/huya/utils.dart';
+import 'package:simple_live_core/src/model/account_info.dart';
+import 'package:simple_live_core/src/model/account_qr_code.dart';
+import 'package:simple_live_core/src/platforms/huya/common/huya_request_params.dart';
+import 'package:simple_live_core/src/platforms/huya/huya_utils.dart';
+import 'package:simple_live_core/src/platforms/huya/tars/get_cdn_token_ex_req.dart';
+import 'package:simple_live_core/src/platforms/huya/tars/get_cdn_token_ex_resp.dart';
+import 'package:simple_live_core/src/platforms/huya/tars/types.dart';
 import 'package:tars_dart/tars/net/base_tars_http.dart';
 
 class HuyaSite implements LiveSite {
-  static const String baseUrl = "https://www.huya.com";
-  static const String wupUrl = "http://wup.huya.com";
-  static const String kUserAgent =
-      "Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.91 Mobile Safari/537.36 Edg/117.0.0.0";
+  static const String baseUrl = HuyaRequestParams.baseUrl;
+  static const String wupUrl = HuyaRequestParams.wupUrl;
+  static const String kUserAgent = HuyaRequestParams.kUserAgent;
 
   // regex
   /// 匹配房间数据
-  static const String ROOM_DATA_REGEX =
-      r'var\s+TT_ROOM_DATA\s*=\s*(\{[\s\S]*?\})';
+  static const String ROOM_DATA_REGEX = HuyaRequestParams.ROOM_DATA_REGEX;
 
   /// 匹配流数据
-  static const String STREAM_REGEX = r"stream:\s*(\{[\s\S]*?\n\s*\})";
+  static const String STREAM_REGEX = HuyaRequestParams.STREAM_REGEX;
 
   /// 匹配 YY ID
-  static const String AYYUID_REGEX = r'"yyid":"?(\d+)"?';
+  static const String AYYUID_REGEX = HuyaRequestParams.AYYUID_REGEX;
 
-  static const String HYSDK_UA =
-      "HYSDK(Windows, 30000002)_APP(pc_exe&7060000&official)_SDK(trans&2.32.3.5646)";
-
-  static Map<String, String> get requestHeaders {
-    return {
-      'Origin': baseUrl,
-      'Referer': baseUrl,
-      'User-Agent': HYSDK_UA,
-    };
-  }
+  static String HYSDK_UA = HuyaRequestParams.HYSDK_UA;
 
   final BaseTarsHttp tupClient =
-      BaseTarsHttp("http://wup.huya.com", "liveui", headers: requestHeaders);
+      BaseTarsHttp("http://wup.huya.com", "liveui", headers: HuyaRequestParams.requestHeaders);
 
+  // 是否是vip房间 详见：https://diy-assets.msstatic.com/lzlfilefolder/huya-vip-scope.html?halfscreen=1&hidebar=1
+  bool _isVipRoom = false; // getRoomDetail update;only 4k needs, temp set
 
   @override
   String id = "huya";
@@ -52,7 +46,7 @@ class HuyaSite implements LiveSite {
   LiveDanmaku getDanmaku() => HuyaDanmaku();
 
   @override
-  Future<List<LiveCategory>> getCategores() async {
+  Future<List<LiveCategory>> getCategories() async {
     List<LiveCategory> categories = [
       LiveCategory(id: "1", name: "网游", children: []),
       LiveCategory(id: "2", name: "单机", children: []),
@@ -61,13 +55,13 @@ class HuyaSite implements LiveSite {
     ];
 
     for (var item in categories) {
-      var items = await getSubCategores(item.id);
+      var items = await getSubCategories(item.id);
       item.children.addAll(items);
     }
     return categories;
   }
 
-  Future<List<LiveSubCategory>> getSubCategores(String id) async {
+  Future<List<LiveSubCategory>> getSubCategories(String id) async {
     var result = await HttpClient.instance.getJson(
       "https://live.cdn.huya.com/liveconfig/game/bussLive",
       queryParameters: {
@@ -102,17 +96,10 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category,
-      {int page = 1}) async {
+  Future<LiveCategoryResult> getCategoryRooms(LiveSubCategory category, {int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://www.huya.com/cache.php",
-      queryParameters: {
-        "m": "LiveList",
-        "do": "getLiveListByPage",
-        "tagAll": 0,
-        "gameId": category.id,
-        "page": page
-      },
+      queryParameters: {"m": "LiveList", "do": "getLiveListByPage", "tagAll": 0, "gameId": category.id, "page": page},
     );
     var result = json.decode(resultText);
     var items = <LiveRoomItem>[];
@@ -140,8 +127,7 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<List<LivePlayQuality>> getPlayQualites(
-      {required LiveRoomDetail detail}) {
+  Future<List<LivePlayQuality>> getPlayQualities({required LiveRoomDetail detail}) {
     List<LivePlayQuality> qualities = <LivePlayQuality>[];
     var urlData = detail.data as HuyaUrlDataModel;
     if (urlData.bitRates.isEmpty) {
@@ -155,6 +141,10 @@ class HuyaSite implements LiveSite {
     }
 
     for (var item in urlData.bitRates) {
+      // huya 4K needs vip
+      if (item.name == '4K') {
+        continue;
+      }
       qualities.add(LivePlayQuality(
         data: {
           "urls": urlData.lines,
@@ -168,14 +158,17 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<LivePlayUrl> getPlayUrls(
-      {required LiveRoomDetail detail,
-      required LivePlayQuality quality}) async {
+  Future<LivePlayUrl> getPlayUrls({required LiveRoomDetail detail, required LivePlayQuality quality}) async {
     var ls = <String>[];
     for (var element in quality.data["urls"]) {
       var line = element as HuyaLineModel;
-      var url = await getPlayUrl(line, quality.data["bitRate"]);
-      ls.add(url);
+      try {
+        var url = await getPlayUrl(line, quality.data["bitRate"]);
+        ls.add(url);
+      } catch (e, s) {
+        // if 403,skip
+        CoreLog.e('huya-getPlayUrl error: $e', s);
+      }
     }
     return LivePlayUrl(
       urls: ls,
@@ -198,12 +191,7 @@ class HuyaSite implements LiveSite {
   Future<LiveCategoryResult> getRecommendRooms({int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://www.huya.com/cache.php",
-      queryParameters: {
-        "m": "LiveList",
-        "do": "getLiveListByPage",
-        "tagAll": 0,
-        "page": page
-      },
+      queryParameters: {"m": "LiveList", "do": "getLiveListByPage", "tagAll": 0, "page": page},
     );
     var result = json.decode(resultText);
     var items = <LiveRoomItem>[];
@@ -232,23 +220,21 @@ class HuyaSite implements LiveSite {
 
   @override
   Future<LiveRoomDetail> getRoomDetail({required String roomId}) async {
+    // late result is dangerous, many uncertainties pose significant null-safety risks
     late LiveRoomDetail result;
+    _isVipRoom = isVipRoom(roomId);
     var resultText = await HttpClient.instance.getText(
       "$baseUrl/$roomId",
       queryParameters: {},
-      header: requestHeaders,
+      header: HuyaRequestParams.requestHeaders,
     );
     // get_live_status
     var roomData = RegExp(ROOM_DATA_REGEX, multiLine: false)
         .firstMatch(resultText)
         ?.group(0)
         ?.replaceAll("var TT_ROOM_DATA = ", "");
-    var streamData = RegExp(STREAM_REGEX)
-            .firstMatch(resultText)
-            ?.group(0)
-            ?.replaceAll("stream: ", "")
-            .split('\n')[0] ??
-        '""';
+    var streamData =
+        RegExp(STREAM_REGEX).firstMatch(resultText)?.group(0)?.replaceAll("stream: ", "").split('\n')[0] ?? '""';
     if (roomData != null) {
       try {
         Map<String, dynamic> roomDataJson = json.decode(roomData);
@@ -262,8 +248,7 @@ class HuyaSite implements LiveSite {
           userName: streamDataGameLiveInfo["nick"],
           userAvatar: streamDataGameLiveInfo["avatar180"],
           online: streamDataGameLiveInfo["totalCount"],
-          status: roomDataJson["state"] == "ON" &&
-              roomDataJson["isReplay"] == false,
+          status: roomDataJson["state"] == "ON" && roomDataJson["isReplay"] == false,
           url: "https://www.huya.com/$roomId",
           introduction: streamDataGameLiveInfo["introduction"],
           notice: streamDataGameLiveInfo["introduction"],
@@ -271,18 +256,15 @@ class HuyaSite implements LiveSite {
         );
         // live -> add HuyaUrlDataModel and danmaku
         if (result.status) {
-          var streamDataGameStreamInfo =
-              streamDataJson["gameStreamInfoList"][0];
+          var streamDataGameStreamInfo = streamDataJson["gameStreamInfoList"][0];
           // danmaku
           // maybe int or string don't know why
-          var topSid =
-              int.tryParse(streamDataGameStreamInfo["lChannelId"].toString());
-          var subSid = int.tryParse(
-              streamDataGameStreamInfo["lSubChannelId"].toString());
-          var yySid = int.tryParse(streamDataGameLiveInfo["yyid"].toString());
+          var topSid = int.tryParse(streamDataGameStreamInfo["lChannelId"].toString());
+          var subSid = int.tryParse(streamDataGameStreamInfo["lSubChannelId"].toString());
+          var uid = int.tryParse(streamDataGameLiveInfo["uid"].toString());
           result = result.updateDanmakuData(
             HuyaDanmakuArgs(
-              ayyuid: yySid ?? 0,
+              ayyuid: uid ?? 0,
               topSid: topSid ?? 0,
               subSid: subSid ?? 0,
             ),
@@ -335,6 +317,16 @@ class HuyaSite implements LiveSite {
               uid: getUid(t: 13, e: 10),
             ),
           );
+        } else {
+          // fix: type 'Null' is not a subtype of type 'HuyaDanmakuArgs' in type cast
+          // because live-controller try to huya-danmaku.start whether online or not
+          result = result.updateDanmakuData(
+            HuyaDanmakuArgs(
+              ayyuid: 0,
+              topSid: 0,
+              subSid: 0,
+            ),
+          );
         }
       } catch (e) {
         CoreLog.error('JSON 解析失败: $e');
@@ -361,29 +353,23 @@ class HuyaSite implements LiveSite {
     bool isWap = platformId == 103;
     var clacStartTime = DateTime.now().millisecondsSinceEpoch;
 
-    CoreLog.i(
-        "using $presenterUid | ctype-{$ctype} | platformId - {$platformId} | isWap - {$isWap} | $clacStartTime");
+    CoreLog.i("using $presenterUid | ctype-{$ctype} | platformId - {$platformId} | isWap - {$isWap} | $clacStartTime");
 
     var seqId = presenterUid + clacStartTime;
-    final secretHash =
-        md5.convert(utf8.encode('$seqId|$ctype|$platformId')).toString();
+    final secretHash = md5.convert(utf8.encode('$seqId|$ctype|$platformId')).toString();
 
     final convertUid = rotl64(presenterUid);
     final calcUid = isWap ? presenterUid : convertUid;
     final fm = Uri.decodeComponent(mapAnti['fm']!.first);
     final secretPrefix = utf8.decode(base64.decode(fm)).split('_').first;
     var wsTime = mapAnti['wsTime']!.first;
-    final secretStr =
-        '${secretPrefix}_${calcUid}_${stream}_${secretHash}_$wsTime';
+    final secretStr = '${secretPrefix}_${calcUid}_${stream}_${secretHash}_$wsTime';
 
     final wsSecret = md5.convert(utf8.encode(secretStr)).toString();
 
     final rnd = Random();
-    final ct =
-        ((int.parse(wsTime, radix: 16) + rnd.nextDouble()) * 1000).toInt();
-    final uuid = (((ct % 1e10) + rnd.nextDouble()) * 1e3 % 0xffffffff)
-        .toInt()
-        .toString();
+    final ct = ((int.parse(wsTime, radix: 16) + rnd.nextDouble()) * 1000).toInt();
+    final uuid = (((ct % 1e10) + rnd.nextDouble()) * 1e3 % 0xffffffff).toInt().toString();
     final Map<String, dynamic> antiCodeRes = {
       'wsSecret': wsSecret,
       'wsTime': wsTime,
@@ -410,7 +396,7 @@ class HuyaSite implements LiveSite {
   Future<String> getCndTokenInfoEx(String stream) async {
     var func = "getCdnTokenInfoEx";
     var tid = HuyaUserId();
-    tid.sHuYaUA = "pc_exe&7060000&official";
+    tid.sHuYaUA = HuyaRequestParams.requestHuyaUA;
     var tReq = GetCdnTokenExReq();
     tReq.tId = tid;
     tReq.sStreamName = stream;
@@ -419,8 +405,7 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchRoomResult> searchRooms(String keyword,
-      {int page = 1}) async {
+  Future<LiveSearchRoomResult> searchRooms(String keyword, {int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://search.cdn.huya.com/",
       queryParameters: {
@@ -449,7 +434,7 @@ class HuyaSite implements LiveSite {
       }
 
       var roomItem = LiveRoomItem(
-        roomId: item["room_id"].toString(),
+        roomId: "yy/${item["yyid"]}",
         title: title,
         cover: cover,
         userName: item["game_nick"].toString(),
@@ -462,8 +447,7 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<LiveSearchAnchorResult> searchAnchors(String keyword,
-      {int page = 1}) async {
+  Future<LiveSearchAnchorResult> searchAnchors(String keyword, {int page = 1}) async {
     var resultText = await HttpClient.instance.getJson(
       "https://search.cdn.huya.com/",
       queryParameters: {
@@ -498,7 +482,7 @@ class HuyaSite implements LiveSite {
     var resultText = await HttpClient.instance.getText(
       "$baseUrl/$roomId",
       queryParameters: {},
-      header: requestHeaders,
+      header: HuyaRequestParams.requestHeaders,
     );
     var jsonString = RegExp(ROOM_DATA_REGEX, multiLine: false)
         .firstMatch(resultText)
@@ -515,18 +499,12 @@ class HuyaSite implements LiveSite {
     }
     return false;
   }
-  
+
   /// 匿名登录获取uid
   Future<String> getAnonymousUid() async {
     var result = await HttpClient.instance.postJson(
       "https://udblgn.huya.com/web/anonymousLogin",
-      data: {
-        "appId": 5002,
-        "byPass": 3,
-        "context": "",
-        "version": "2.4",
-        "data": {}
-      },
+      data: {"appId": 5002, "byPass": 3, "context": "", "version": "2.4", "data": {}},
       header: {
         "user-agent": kUserAgent,
       },
@@ -542,8 +520,7 @@ class HuyaSite implements LiveSite {
   }
 
   String getUid({int? t, int? e}) {
-    var n = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-        .split("");
+    var n = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz".split("");
     var o = List.filled(36, '');
     if (t != null) {
       for (var i = 0; i < t; i++) {
@@ -563,10 +540,41 @@ class HuyaSite implements LiveSite {
   }
 
   @override
-  Future<List<LiveSuperChatMessage>> getSuperChatMessage(
-      {required String roomId}) {
-    //尚不支持
-    return Future.value([]);
+  Future<List<LiveSuperChatMessage>> getSuperChatMessage({required String roomId}) async {
+    List<LiveSuperChatMessage> ls = [];
+    // 兼容tv接口 二次请求detail
+    LiveRoomDetail detail = await getRoomDetail(roomId: roomId);
+    HuyaDanmakuArgs args = detail.danmakuData as HuyaDanmakuArgs;
+    if (args.topSid != 0) {
+      ls = await getHuyaSuperChatMessageList(lPid: args.topSid, first: true);
+    }
+    return ls;
+  }
+
+  @override
+  void setSiteAttrs(String data) {
+    final map = jsonDecode(data) as Map<String, dynamic>;
+    if (map.containsKey('ua')) {
+      HYSDK_UA = map['ua'] as String;
+    }
+  }
+
+  @override
+  Future<AccountInfo> getAccountInfo({required String credential}) {
+    // TODO: implement getAccountInfo
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<QRCode> getQRCode() {
+    // TODO: implement getQRCode
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<QRPollResult> getQRPollResult({required String qrcodeKey}) {
+    // TODO: implement getQRPollResult
+    throw UnimplementedError();
   }
 }
 

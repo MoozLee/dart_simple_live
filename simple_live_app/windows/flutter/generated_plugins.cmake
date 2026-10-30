@@ -5,11 +5,10 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
   dynamic_color
+  firebase_core
   flutter_inappwebview_windows
-  flutter_qjs
-  media_kit_libs_windows_video
+  flutter_secure_storage_windows
   media_kit_video
-  screen_brightness_windows
   screen_retriever_windows
   share_plus
   url_launcher_windows
@@ -18,6 +17,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
+  jni
   rust_lib_simple_live_app
 )
 

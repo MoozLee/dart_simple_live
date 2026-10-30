@@ -4,8 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   dynamic_color
-  flutter_qjs
-  media_kit_libs_linux
+  flutter_secure_storage_linux
   media_kit_video
   screen_retriever_linux
   url_launcher_linux
@@ -14,6 +13,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
+  jni
   rust_lib_simple_live_app
 )
 

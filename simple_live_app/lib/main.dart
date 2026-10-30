@@ -2,17 +2,17 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_single_instance/flutter_single_instance.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/adapters.dart';
 import 'package:logger/logger.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:simple_live_app/app/app_style.dart';
 import 'package:simple_live_app/app/controller/app_settings_controller.dart';
@@ -20,45 +20,61 @@ import 'package:simple_live_app/app/event_bus.dart';
 import 'package:simple_live_app/app/log.dart';
 import 'package:simple_live_app/app/utils.dart';
 import 'package:simple_live_app/app/utils/listen_fourth_button.dart';
-import 'package:simple_live_app/models/db/follow_user.dart';
-import 'package:simple_live_app/models/db/follow_user_tag.dart';
-import 'package:simple_live_app/models/db/history.dart';
+import 'package:simple_live_app/firebase_options.dart';
+import 'package:simple_live_app/hive_registrar.g.dart';
 import 'package:simple_live_app/modules/other/debug_log_page.dart';
 import 'package:simple_live_app/modules/settings/appstyle_settings/appstyle_setting_contorller.dart';
+import 'package:simple_live_app/routes/app_analytics_observer.dart';
 import 'package:simple_live_app/routes/app_pages.dart';
 import 'package:simple_live_app/routes/route_path.dart';
-import 'package:simple_live_app/services/bilibili_account_service.dart';
 import 'package:simple_live_app/services/db_service.dart';
+import 'package:simple_live_app/services/firebase_service.dart' as app;
+import 'package:simple_live_app/services/follow_block_service.dart';
 import 'package:simple_live_app/services/follow_service.dart';
-import 'package:simple_live_app/services/douyin_account_service.dart';
 import 'package:simple_live_app/services/history_service.dart';
 import 'package:simple_live_app/services/local_storage_service.dart';
 import 'package:simple_live_app/services/migration_service.dart';
+import 'package:simple_live_app/services/platform_service.dart';
+import 'package:simple_live_app/services/safe_service.dart';
+import 'package:simple_live_app/services/secure_store_service.dart';
 import 'package:simple_live_app/services/sync_service.dart';
 import 'package:simple_live_app/services/window_service.dart';
-import 'package:simple_live_app/src/rust/frb_generated.dart';
+import 'package:simple_live_app/rust/frb_generated.dart';
 import 'package:simple_live_app/widgets/status/app_loadding_widget.dart';
 import 'package:simple_live_core/simple_live_core.dart';
+import 'package:window_manager/window_manager.dart';
 
-void main() async {
+void main(List<String> arguments) async {
+  final action = arguments.isEmpty ? null : arguments.first.toLowerCase();
+  var path = (await getApplicationSupportDirectory()).path;
+  if (!Platform.isAndroid && !Platform.isIOS) {
+    var pathPortable = p.join(p.dirname(Platform.resolvedExecutable), 'data_hive_ce');
+    bool dirPortableExist = await Directory(pathPortable).exists();
+    if (action == "-p" || action == "--portable" || dirPortableExist) {
+      path = pathPortable;
+    } else if (action == "-h" || action == "--help") {
+      printHelp();
+      return;
+    } else if (action != null) {
+      print("未知指令: $action");
+      printHelp();
+      return;
+    }
+  }
   WidgetsFlutterBinding.ensureInitialized();
   // init-queue:
   // window(first)->migration->media_kit->Hive->services->start
   // window(second)->open
-  await firstOpen();
   await RustLib.init();
-  await MigrationService.migrateData();
+  // await MigrationService.migrateData();
   MediaKit.ensureInitialized();
   await Hive.initFlutter(
-    (!Platform.isAndroid && !Platform.isIOS)
-        ? (await getApplicationSupportDirectory()).path
-        : null,
+    (!Platform.isAndroid && !Platform.isIOS) ? path : null,
   );
   //初始化服务
   await initServices();
   await initWindow();
 
-  MigrationService.migrateDataByVersion();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   //设置状态栏为透明
   SystemUiOverlayStyle systemUiOverlayStyle = const SystemUiOverlayStyle(
@@ -70,18 +86,10 @@ void main() async {
   runApp(const MyApp());
 }
 
-Future firstOpen() async {
-  // 判定程序是否启动-- windows 交给原生
-  if (Platform.isWindows == false) {
-    if (!await FlutterSingleInstance().isFirstInstance()) {
-      Log.i("App is already running");
-      final err = await FlutterSingleInstance().focus();
-      if (err != null) {
-        Log.e("Error focusing running instance: $err", StackTrace.current);
-      }
-      exit(0);
-    }
-  }
+void printHelp() {
+  print("-p ：便携版启动");
+  print("--portable：便携版启动");
+  print("-h：帮助");
 }
 
 Future initWindow() async {
@@ -93,40 +101,54 @@ Future initWindow() async {
 }
 
 Future initServices() async {
-  Hive.registerAdapter(FollowUserAdapter());
-  Hive.registerAdapter(HistoryAdapter());
-  Hive.registerAdapter(FollowUserTagAdapter());
+  Hive.registerAdapters();
 
   //包信息
   Utils.packageInfo = await PackageInfo.fromPlatform();
   //本地存储
   Log.d("Init LocalStorage Service");
+  Get.put(SecureStoreService());
   await Get.put(LocalStorageService()).init();
   await Get.put(DBService()).init();
   //初始化设置控制器
-  Get.put(AppSettingsController());
+  await Get.put(AppSettingsController()).onInit();
+
+  await Get.put(SafeService()).onInit();
 
   await Get.put(AppStyleSettingController()).init();
 
-  Get.put(BiliBiliAccountService());
+  Get.put(FollowService());
 
-  Get.put(DouyinAccountService());
+  // platformService need migrate
+  await MigrationService.migrateDataByVersion();
+
+  await Get.put(PlatformService()).onInit();
 
   Get.put(SyncService());
 
-  Get.put(FollowService());
-
   Get.put(HistoryService());
 
-  Get.put(WindowService());
+  Get.put(FollowBlockService());
+
+  // 移动平台不使用 windowManager
+  if (!Platform.isAndroid && !Platform.isIOS) {
+    Get.put(WindowService());
+  }
+
+  // only android use firebase
+  if (Platform.isAndroid) {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    Get.put(app.FirebaseService());
+  }
 
   initCoreLog();
 }
 
 void initCoreLog() {
   //日志信息
-  CoreLog.enableLog =
-      !kReleaseMode || AppSettingsController.instance.logEnable.value;
+  CoreLog.enableLog = !kReleaseMode || AppSettingsController.instance.logEnable.value;
   CoreLog.requestLogType = RequestLogType.short;
   CoreLog.onPrintLog = (level, msg) {
     switch (level) {
@@ -155,8 +177,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     bool isDynamicColor = AppStyleSettingController.instance.isDynamic.value;
     Color styleColor = Color(AppStyleSettingController.instance.styleColor.value);
-    return DynamicColorBuilder(
-        builder: ((ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+    return DynamicColorBuilder(builder: ((ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
       ColorScheme? lightColorScheme;
       ColorScheme? darkColorScheme;
       if (lightDynamic != null && darkDynamic != null && isDynamicColor) {
@@ -167,8 +188,7 @@ class MyApp extends StatelessWidget {
           seedColor: styleColor,
           brightness: Brightness.light,
         );
-        darkColorScheme = ColorScheme.fromSeed(
-            seedColor: styleColor, brightness: Brightness.dark);
+        darkColorScheme = ColorScheme.fromSeed(seedColor: styleColor, brightness: Brightness.dark);
       }
       return Obx(
         () => GetMaterialApp(
@@ -179,30 +199,24 @@ class MyApp extends StatelessWidget {
           darkTheme: AppStyle.darkTheme(
             fontFamily: AppStyleSettingController.instance.curFontName.value,
           ).copyWith(colorScheme: darkColorScheme),
-          themeMode: ThemeMode
-              .values[Get.find<AppSettingsController>().themeMode.value],
+          themeMode: ThemeMode.values[Get.find<AppSettingsController>().themeMode.value],
           initialRoute: RoutePath.kIndex,
           getPages: AppPages.routes,
           //国际化
           locale: const Locale("zh", "CN"),
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [Locale("zh", "CN")],
           logWriterCallback: (text, {bool? isError}) {
             Log.addDebugLog(text, (isError ?? false) ? Colors.red : Colors.grey);
             Log.writeLog(text, (isError ?? false) ? Level.error : Level.info);
           },
           //debugShowCheckedModeBanner: false,
-          navigatorObservers: [FlutterSmartDialog.observer],
+          navigatorObservers: [FlutterSmartDialog.observer, if (Platform.isAndroid) AppAnalyticsObserver.observer],
           builder: FlutterSmartDialog.init(
             loadingBuilder: ((msg) => const AppLoaddingWidget()),
             //字体大小不跟随系统变化
             builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.0)),
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
               child: Stack(
                 children: [
                   //侧键返回
@@ -210,8 +224,7 @@ class MyApp extends StatelessWidget {
                     excludeFromSemantics: true,
                     gestures: <Type, GestureRecognizerFactory>{
                       FourthButtonTapGestureRecognizer:
-                          GestureRecognizerFactoryWithHandlers<
-                              FourthButtonTapGestureRecognizer>(
+                          GestureRecognizerFactoryWithHandlers<FourthButtonTapGestureRecognizer>(
                         () => FourthButtonTapGestureRecognizer(),
                         (FourthButtonTapGestureRecognizer instance) {
                           instance.onTapDown = (TapDownDetails details) async {
@@ -230,8 +243,7 @@ class MyApp extends StatelessWidget {
                     child: KeyboardListener(
                       focusNode: FocusNode(),
                       onKeyEvent: (KeyEvent event) async {
-                        if (event is KeyDownEvent &&
-                            event.logicalKey == LogicalKeyboardKey.escape) {
+                        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
                           // ESC退出全屏
                           // 如果处于全屏状态，退出全屏
                           if (!Platform.isAndroid && !Platform.isIOS) {

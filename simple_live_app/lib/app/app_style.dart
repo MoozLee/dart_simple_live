@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
@@ -26,7 +26,8 @@ class AppStyle {
       appBarTheme: AppBarTheme(
         //elevation: 0,
         centerTitle: true,
-        titleTextStyle: const TextStyle(
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
           fontSize: 16,
           color: AppColors.black333,
         ),
@@ -52,7 +53,8 @@ class AppStyle {
         //elevation: 0,
 
         centerTitle: true,
-        titleTextStyle: const TextStyle(
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
           fontSize: 16,
           color: Colors.white,
         ),
@@ -179,8 +181,7 @@ class AppStyle {
   static double get statusBarHeight => MediaQuery.of(Get.context!).padding.top;
 
   /// 底部导航条的高度
-  static double get bottomBarHeight =>
-      MediaQuery.of(Get.context!).padding.bottom;
+  static double get bottomBarHeight => MediaQuery.of(Get.context!).padding.bottom;
 
   static Divider get divider => Divider(
         height: 1,

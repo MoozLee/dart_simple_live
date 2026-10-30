@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:remixicon/remixicon.dart';
@@ -38,7 +38,7 @@ class MinePage extends StatelessWidget {
                 "Slive",
                 style: TextStyle(height: 1.0),
               ),
-              subtitle: const Text("我默默看你表演"),
+              subtitle: const Text("我就默默看你表演"),
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Get.dialog(AboutDialog(
@@ -48,7 +48,7 @@ class MinePage extends StatelessWidget {
                     height: 48,
                   ),
                   applicationName: "Slive",
-                  applicationVersion: "我默默看你表演",
+                  applicationVersion: "我就默默看你表演",
                   applicationLegalese: "Ver ${Utils.packageInfo.version}",
                 ));
               },
@@ -81,7 +81,7 @@ class MinePage extends StatelessWidget {
             ),
             ListTile(
               leading: const Icon(Remix.account_circle_line),
-              title: const Text("账号管理"),
+              title: const Text("平台配置"),
               trailing: const Icon(
                 Icons.chevron_right,
                 color: Colors.grey,
@@ -194,6 +194,17 @@ class MinePage extends StatelessWidget {
                   ),
                   onTap: () {
                     Get.toNamed(RoutePath.kSettingsOther);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Remix.safe_2_fill),
+                  title: const Text("安全设置"),
+                  trailing: const Icon(
+                    Icons.chevron_right,
+                    color: Colors.grey,
+                  ),
+                  onTap: () {
+                    Get.toNamed(RoutePath.kSettingsSafe);
                   },
                 ),
                 if (kDebugMode)

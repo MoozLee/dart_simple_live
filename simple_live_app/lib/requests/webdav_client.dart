@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:simple_live_app/app/log.dart';
 import 'package:webdav_client/webdav_client.dart';
 
 class DAVClient {
@@ -9,8 +10,7 @@ class DAVClient {
   // 强制统一
   String root = "/simple_live_app";
 
-  DAVClient(String webDAVUri, String webDAVUser, String webDAVPassword,
-      {String webDAVDirectory = "/simple_live_app"}) {
+  DAVClient(String webDAVUri, String webDAVUser, String webDAVPassword, {String webDAVDirectory = "/simple_live_app"}) {
     client = newClient(
       webDAVUri,
       user: webDAVUser,
@@ -41,8 +41,13 @@ class DAVClient {
   String get backupFile => "$root/backup.zip";
 
   Future<bool> backup(Uint8List data) async {
-    await client.mkdir(root);
-    await client.write(backupFile, data);
+    try {
+      await client.mkdir(root);
+      await client.write(backupFile, data);
+    } catch (e, s) {
+      Log.e("WebDAV上传失败: $e", s);
+      return false;
+    }
     return true;
   }
 

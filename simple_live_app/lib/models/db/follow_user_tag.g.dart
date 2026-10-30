@@ -8,7 +8,7 @@ part of 'follow_user_tag.dart';
 
 class FollowUserTagAdapter extends TypeAdapter<FollowUserTag> {
   @override
-  final int typeId = 3;
+  final typeId = 3;
 
   @override
   FollowUserTag read(BinaryReader reader) {
@@ -41,7 +41,5 @@ class FollowUserTagAdapter extends TypeAdapter<FollowUserTag> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is FollowUserTagAdapter &&
-          runtimeType == other.runtimeType &&
-          typeId == other.typeId;
+      other is FollowUserTagAdapter && runtimeType == other.runtimeType && typeId == other.typeId;
 }
